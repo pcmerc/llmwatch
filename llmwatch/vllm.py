@@ -290,13 +290,17 @@ def verify_hf_cache(cfg: Config, cache_dir: str | None = None, repo: str | None 
         # files in snapshots that are NOT symlinks into blobs = dropped in by hand
         blobs_real = blobs.resolve()
         for snap in (rdir / "snapshots").glob("*") if (rdir / "snapshots").is_dir() else []:
-            for f in snap.rglob("*"):
+            files = list(snap.rglob("*"))
+            # On Windows without symlink rights the hub client stores plain copies, so a plain file is only
+            # suspicious there when the snapshot otherwise uses links. Elsewhere snapshots are always links.
+            uses_links = os.name != "nt" or any(f.is_symlink() for f in files)
+            for f in files:
                 if f.is_symlink():
                     if blobs_real not in f.resolve().parents:
                         out.append(Finding("hf_cache.link_outside_blobs", "high", "integrity",
                                            "Snapshot file links outside the repo's blob store",
                                            f"{name}: {f.relative_to(rdir)} -> {f.resolve()}", {"repo": name}))
-                elif f.is_file() and os.name != "nt":  # Windows without symlink rights stores copies
+                elif f.is_file() and uses_links:
                     out.append(Finding("hf_cache.untracked_file", "high", "integrity",
                                        "File in snapshot is not a link to a cached blob (added outside the hub client)",
                                        f"{name}: {f.relative_to(rdir)}", {"repo": name}))

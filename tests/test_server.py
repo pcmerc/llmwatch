@@ -43,7 +43,10 @@ def test_stdio_protocol(tmp_path):
     scan = [a for a in alerts if a["detector"] == "scan_message"][0]
     assert scan["context"]["source"] == "room:x"
     startup = [a for a in alerts if a["detector"] == "verify_self"]
-    assert startup and startup[0]["findings"][0]["rule"] == "self.config_world_readable"   # test config is 0644
+    if os.name == "posix":   # file-mode checks are POSIX-only; Windows permissions are ACLs
+        assert startup and startup[0]["findings"][0]["rule"] == "self.config_world_readable"   # test config is 0644
+    else:
+        assert not startup
 
 
 def test_http_auth(tmp_path):
