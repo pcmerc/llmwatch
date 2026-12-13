@@ -209,6 +209,9 @@
     "allowed_origins": [
       "https://lounge.pcmerc.com"
     ],
+    "trusted_proxies": [
+      "127.0.0.1"
+    ],
     "tokens": [
       {
         "name": "lounge-backend",

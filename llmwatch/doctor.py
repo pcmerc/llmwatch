@@ -82,6 +82,15 @@ class Doctor:
         host = c["server"].get("http_host", "127.0.0.1")
         self.add("http bind", "warn" if host in ("0.0.0.0", "::") else "ok",
                  f"{host} — bind to localhost/LAN and put HTTPS in front" if host in ("0.0.0.0", "::") else host)
+        from .admin import parse_networks
+        tp = c["server"].get("trusted_proxies") or []
+        bad_tp = parse_networks(tp)[1]
+        if bad_tp:
+            self.add("trusted proxies", "fail", "; ".join(bad_tp), "medium")
+        elif tp:
+            self.add("trusted proxies", "ok", ", ".join(map(str, tp)))
+        else:
+            self.add("trusted proxies", "ok", "none (behind a reverse proxy, list it so login rate limits are per client)")
         missing_roots = [r for r in c.get("allowed_roots") or [] if not Path(r).expanduser().exists()]
         self.add("allowed_roots", "warn" if missing_roots else "ok",
                  ("missing: " + ", ".join(missing_roots)) if missing_roots else f"{len(c.get('allowed_roots') or [])} roots")
