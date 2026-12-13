@@ -166,7 +166,7 @@ def main(argv=None) -> int:
     if not a.dry_run and not token:
         print("set LLMWATCH_TOKEN or --token-file", file=sys.stderr)
         return 2
-    if os.geteuid() != 0:
+    if hasattr(os, "geteuid") and os.geteuid() != 0:   # no geteuid on Windows (use the .ps1 agent there)
         print("[agent] not root: only this user's processes are visible", file=sys.stderr)
     last: set[tuple] = set()
     while True:
