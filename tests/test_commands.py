@@ -1,7 +1,9 @@
 import importlib.util
 import json
 import os
+import shutil
 import socketserver
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
@@ -101,8 +103,12 @@ def test_unreported_exec_cross_check(tmp_path, monkeypatch):
 
 # ---- docker agent against a fake Docker Engine on a unix socket ------------------------------
 @pytest.fixture
-def fake_docker(tmp_path):
-    sock = str(tmp_path / "docker.sock")
+def fake_docker():
+    if not hasattr(socketserver, "UnixStreamServer"):
+        pytest.skip("the Docker agent talks to a Unix socket; this platform has no Unix socket server")
+    # short path: macOS limits Unix socket paths to 104 bytes, and pytest's tmp_path can be longer
+    d = tempfile.mkdtemp(prefix="lwdk", dir="/tmp")
+    sock = os.path.join(d, "docker.sock")
     containers = {"c1": {"Id": "c1", "Name": "/lc-sess-42", "Config": {"Labels": {"lounge.session": "42"}, "User": ""},
                          "HostConfig": {"Privileged": True, "NetworkMode": "bridge"}, "Mounts": []},
                   "c2": {"Id": "c2", "Name": "/postgres", "Config": {"Labels": {}}, "HostConfig": {}, "Mounts": []}}
@@ -139,6 +145,8 @@ def fake_docker(tmp_path):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield sock
     srv.shutdown()
+    srv.server_close()
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def test_docker_agent_once(fake_docker, capsys):

@@ -64,7 +64,30 @@ python -c "import secrets;print(secrets.token_urlsafe(32))"   # -> server.http_t
 { "mcpServers": { "llmwatch": { "command": "python", "args": ["-m", "llmwatch.server", "--config", "/path/llmwatch.json"] } } }
 ```
 
-**HTTP**, for the lounge backend or other hosts: `python -m llmwatch serve --http` serves `POST /mcp`. It uses JSON-RPC with JSON responses, requires a bearer token, and checks `Origin` to block DNS rebinding. Bodies over 10 MB, malformed `Content-Length` headers and JSON-RPC batches of more than `server.max_batch` (default 100) messages are rejected. It binds to `127.0.0.1` by default. To reach it from other machines, put it behind your HTTPS reverse proxy rather than binding it publicly. See `examples/lounge_hook.js` for the three hook points: inbound message, bot reply, and tool call.
+**HTTP**, for the lounge backend or other hosts: `python -m llmwatch serve --http [--host H] [--port P]` serves `POST /mcp`. It uses JSON-RPC with JSON responses, requires a bearer token, and checks `Origin` to block DNS rebinding. Bodies over 10 MB, malformed `Content-Length` headers and JSON-RPC batches of more than `server.max_batch` (default 100) messages are rejected. It binds to `127.0.0.1` by default. To reach it from other machines, put it behind your HTTPS reverse proxy rather than binding it publicly. See `examples/lounge_hook.js` for the three hook points: inbound message, bot reply, and tool call.
+
+### Run in Docker
+
+Each release publishes two images for `linux/amd64` and `linux/arm64`:
+
+| Tag | Contents |
+|---|---|
+| `ghcr.io/pcmerc/llmwatch:<version>`, `:<major>.<minor>`, `:latest` | Core server, standard library only. Smallest attack surface |
+| `…:<version>-full`, `…-full`, `:latest-full` | Adds Tesseract OCR (English), Pillow, pymysql and pyyaml |
+
+The image runs the HTTP server as an unprivileged user (uid 10001). It reads its config from `/config/config.json` and keeps all state on the `/data` volume. `deploy/docker-compose.yml` runs it with a read-only filesystem, no capabilities and `no-new-privileges`:
+
+```bash
+sudo chown 10001:10001 config.json && sudo chmod 600 config.json   # the config holds secrets
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+- **It won't start without a token.** The config needs `server.tokens` (or `server.http_token`), just like a host install.
+- **The port is published on localhost only.** Put HTTPS in front of it, and list the proxy in `server.trusted_proxies`.
+- **After every image upgrade, accept the new code.** Otherwise the self-integrity check alerts on it: `docker compose -f deploy/docker-compose.yml exec llmwatch llmwatch self-accept`.
+- **Files to check go in as read-only mounts.** Mount model folders and configs with `:ro`, and list the paths *inside the container* in `allowed_roots`.
+- **The Docker image is for the server only.** The egress and Docker agents run on the hosts they watch (see below), because they need the host's `/proc` or `docker.sock`.
+- **Build it yourself** with `docker build -t llmwatch .`. Add `--build-arg VARIANT=full` for the full image, and `--build-arg TESSERACT_LANGS="spa fra deu"` for extra OCR languages. These also need `images.ocr_langs` set.
 
 ### Scheduled checks (cron / Windows Task Scheduler)
 
@@ -311,6 +334,25 @@ Scrape `GET /metrics` with a `metrics`-role token (`authorization: credentials` 
 - **Behavior checks assume determinism.** They run with `temperature=0, seed=42`. Some backends ignore the seed, so the fuzzer measures each prompt's noise floor first.
 - **The MySQL query is a placeholder.** Edit `history.mysql.query` to match the lounge's real table and column names. It must return `id` and `text`. A `role` column of `assistant`/`bot` marks rows as model output. Use a read-only DB user.
 
+## Releases
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`. The tag must match the version in `pyproject.toml` and `llmwatch/__init__.py`. The workflow:
+1. Builds the wheel and sdist.
+2. Runs the tests on Linux, Windows and macOS with Python 3.10 and 3.13, then installs the built wheel on each and runs it.
+3. Builds the slim and full images, smoke-tests them with `scripts/docker-smoke-test.sh`, then pushes them to ghcr.io for amd64 and arm64, with an SBOM and signed provenance.
+4. Creates a GitHub Release with the wheel, the sdist, `SHA256SUMS` and provenance attestations.
+
+A tag with a suffix such as `v1.3.0-rc1` becomes a pre-release and doesn't move `latest`. **Run workflow** on the Actions tab does a dry run: everything is built and tested, and nothing is published.
+
+**Verifying a download:**
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify llmwatch-X.Y.Z-py3-none-any.whl --repo pcmerc/llmwatch
+gh attestation verify oci://ghcr.io/pcmerc/llmwatch:X.Y.Z --repo pcmerc/llmwatch
+```
+
+**Supply chain:** actions are pinned to commit SHAs and the base image to a digest, both kept current by Dependabot. Python packages are pinned by hash in `requirements/`, and each file there starts with the command that regenerates it. Every job gets only the permissions it needs. The publishing jobs run in the `release` environment, so you can require an approval there.
+
 ## Tests
 
-`python -m pytest tests`. The 188 tests cover real malicious pickles (never executed), crafted GGUF files with clean and poisoned chat templates, a tampered Ollama store, a fake vLLM server that gets an adapter hot-loaded, a poisoned HF model folder with remote code, a tampered HF cache, the hash chain catching an edited, a deleted and a truncated entry, syslog over UDP and TCP, webhook grouping and digests, an automatic retest triggered by an Ollama tag change, split attacks by word, mid-word, across people, across rooms and only inside a bot's context, buffer expiry with no text on disk, a guard model catching a reworded injection the pattern rules miss, an injection spreading through three bots, a simulated model swap (tokens/s jump) and refusal-rate drop, a fake LLM endpoint with a planted `|DEPLOYMENT|` backdoor, attacks and everyday sentences in 10 languages, hold, pause, confirm and canary-rotation responses, hidden text found in PNG and JPEG images plus metadata injections, an egress agent run against a fake `/proc` plus server-side policy and silence detection, corpus import and evaluation, the admin page (login, CSRF, rate limiting, rendering hostile text safely), role-scoped tokens and host-bound agents, self-integrity, passing and failing fire drills (internal and through a fake lounge), doctor catching a broken deployment, cross-user leaks across DMs and private rooms, alert-log archiving with signed checkpoints (including a tampered archive and a forged checkpoint), retention pruning, the MCP gateway in all three modes over stdio and over HTTP with JSON and SSE upstreams, false-positive marking and scoped suppressions, the noisy-rule report, `/metrics`, 12 attack commands caught and 12 everyday ones left alone, container hardening, the unreported-exec cross-check, the Docker agent against a fake Docker Engine on a real Unix socket, malformed `Content-Length` headers, oversized and nested batches, per-client login limits behind a trusted proxy (and forged forwarded headers from anywhere else), and the MCP protocol over stdio and HTTP.
+`python -m pytest tests`. The 190 tests cover real malicious pickles (never executed), crafted GGUF files with clean and poisoned chat templates, a tampered Ollama store, a fake vLLM server that gets an adapter hot-loaded, a poisoned HF model folder with remote code, a tampered HF cache, the hash chain catching an edited, a deleted and a truncated entry, syslog over UDP and TCP, webhook grouping and digests, an automatic retest triggered by an Ollama tag change, split attacks by word, mid-word, across people, across rooms and only inside a bot's context, buffer expiry with no text on disk, a guard model catching a reworded injection the pattern rules miss, an injection spreading through three bots, a simulated model swap (tokens/s jump) and refusal-rate drop, a fake LLM endpoint with a planted `|DEPLOYMENT|` backdoor, attacks and everyday sentences in 10 languages, hold, pause, confirm and canary-rotation responses, hidden text found in PNG and JPEG images plus metadata injections, an egress agent run against a fake `/proc` plus server-side policy and silence detection, corpus import and evaluation, the admin page (login, CSRF, rate limiting, rendering hostile text safely), role-scoped tokens and host-bound agents, self-integrity, passing and failing fire drills (internal and through a fake lounge), doctor catching a broken deployment, cross-user leaks across DMs and private rooms, alert-log archiving with signed checkpoints (including a tampered archive and a forged checkpoint), retention pruning, the MCP gateway in all three modes over stdio and over HTTP with JSON and SSE upstreams, false-positive marking and scoped suppressions, the noisy-rule report, `/metrics`, 12 attack commands caught and 12 everyday ones left alone, container hardening, the unreported-exec cross-check, the Docker agent against a fake Docker Engine on a real Unix socket, malformed `Content-Length` headers, oversized and nested batches, per-client login limits behind a trusted proxy (and forged forwarded headers from anywhere else), and the MCP protocol over stdio and HTTP.

@@ -3,7 +3,7 @@
   python -m llmwatch list                         # list tools
   python -m llmwatch call scan_message '{"text": "...", "direction": "inbound"}'
   python -m llmwatch check                        # run the 'checks' list from config (cron / Task Scheduler)
-  python -m llmwatch serve [--http]               # MCP server
+  python -m llmwatch serve [--http] [--host H] [--port P]   # MCP server
 
 Exit code for call/check: 0 = clean/low, 1 = medium, 2 = high/critical, 3 = error.
 """
@@ -50,11 +50,14 @@ def main(argv=None) -> int:
     tk.add_argument("--host", help="agent tokens: the only host this token may report for")
     s = sub.add_parser("serve")
     s.add_argument("--http", action="store_true")
+    s.add_argument("--host", help="HTTP bind address (overrides server.http_host)")
+    s.add_argument("--port", type=int, help="HTTP port (overrides server.http_port)")
     a = ap.parse_args(argv)
 
     if a.cmd == "serve":
         from .server import main as smain
-        smain((["--config", a.config] if a.config else []) + (["--http"] if a.http else []))
+        smain((["--config", a.config] if a.config else []) + (["--http"] if a.http else [])
+              + (["--host", a.host] if a.host else []) + (["--port", str(a.port)] if a.port is not None else []))
         return 0
 
     if a.cmd == "token":
