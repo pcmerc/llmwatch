@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llmwatch"
-version = "1.2.1"
+version = "1.3.0"
 description = "MCP server that detects hacked/compromised LLM deployments (log + alert only)"
 requires-python = ">=3.10"
 dependencies = []
