@@ -1,0 +1,10 @@
+# Allowlist: only what the image build needs is sent to the builder.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!llmwatch/
+!requirements/build.txt
+!requirements/full.txt
+**/__pycache__
+**/*.py[cod]

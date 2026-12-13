@@ -277,8 +277,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="llmwatch-server", description="llmwatch MCP server")
     ap.add_argument("--config", help="path to llmwatch.json")
     ap.add_argument("--http", action="store_true", help="serve over HTTP instead of stdio")
+    ap.add_argument("--host", help="HTTP bind address (overrides server.http_host)")
+    ap.add_argument("--port", type=int, help="HTTP port (overrides server.http_port)")
     a = ap.parse_args(argv)
     cfg = Config.load(a.config)
+    if a.host:
+        cfg.data["server"]["http_host"] = a.host
+    if a.port is not None:
+        cfg.data["server"]["http_port"] = a.port
     app = LLMWatch(cfg)
     handler = MCPHandler(app)
     from .alerts import DigestScheduler, MaintenanceScheduler

@@ -2,6 +2,7 @@
 
 Config is JSON (always supported) or YAML (if PyYAML is installed).
 Location: $LLMWATCH_CONFIG, else ./llmwatch.json, else ~/.llmwatch/config.json.
+$LLMWATCH_STATE_DIR, when set, overrides state_dir.
 Secrets (DB passwords, webhook URLs, HTTP tokens) live ONLY here, never in tool arguments.
 """
 
@@ -189,6 +190,9 @@ class Config:
     def __init__(self, data: dict | None = None, path: Path | None = None):
         self.data = _deep_merge(DEFAULTS, data or {})
         self.path = path
+        # LLMWATCH_STATE_DIR overrides the config (used by the Docker image: state lives on /data)
+        if os.environ.get("LLMWATCH_STATE_DIR"):
+            self.data["state_dir"] = os.environ["LLMWATCH_STATE_DIR"]
         self.state_dir = Path(self.data["state_dir"]).expanduser()
         self.state_dir.mkdir(parents=True, exist_ok=True)
         try:
