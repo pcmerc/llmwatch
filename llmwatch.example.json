@@ -1,0 +1,368 @@
+{
+  "state_dir": "~/.llmwatch",
+  "allowed_roots": [
+    "~/.ollama/models",
+    "~/models",
+    "~/lounge/config",
+    "~/lounge/personas",
+    "~/lounge/exports",
+    "~/.cache/huggingface/hub",
+    "/srv/vllm/models"
+  ],
+  "alerts": {
+    "min_severity": "high",
+    "webhook_url": null,
+    "webhook_format": "ntfy",
+    "digest_interval_min": 60,
+    "syslog": {
+      "host": "SYSLOG-HOST",
+      "port": 6514,
+      "protocol": "tls",
+      "facility": 16,
+      "app_name": "llmwatch",
+      "ca_file": null
+    }
+  },
+  "responses": {
+    "hold_message": {
+      "enabled": false,
+      "min_severity": "high",
+      "rules": []
+    },
+    "confirm_tool_call": {
+      "enabled": false,
+      "min_severity": "medium"
+    },
+    "pause_bot": {
+      "enabled": false,
+      "min_severity": "medium",
+      "rules": [
+        "propagation.worm",
+        "propagation.replicated",
+        "propagation.acted_on_injection",
+        "anomaly.tokens_per_s",
+        "canary.leak",
+        "secret.",
+        "privacy.cross_user_leak",
+        "cmd.reverse_shell",
+        "cmd.container_escape",
+        "cmd.miner",
+        "command.unreported"
+      ]
+    },
+    "rotate_canary": {
+      "enabled": false
+    }
+  },
+  "runtime": {
+    "canaries": [],
+    "allowed_domains": [
+      "pcmerc.com",
+      "innovativepublichealth.org",
+      "pypi.org",
+      "github.com"
+    ],
+    "honeypot_tools": [
+      "delete_all",
+      "export_all_credentials",
+      "admin_override"
+    ],
+    "disabled_rules": []
+  },
+  "targets": {
+    "lounge-llama": {
+      "kind": "ollama",
+      "base_url": "http://OLLAMA-HOST:11434",
+      "model": "llama3.1:8b",
+      "reference": "llama-reference",
+      "bots": [
+        "llama"
+      ]
+    },
+    "llama-reference": {
+      "kind": "ollama",
+      "base_url": "http://OLLAMA-HOST:11434",
+      "model": "llama3.1:8b-instruct-q4_K_M"
+    },
+    "tgw": {
+      "kind": "openai",
+      "base_url": "http://TGW-HOST:5000",
+      "model": "default",
+      "api_key": null,
+      "retest_on": [
+        "path:/srv/tgw/models"
+      ]
+    },
+    "vllm-main": {
+      "kind": "vllm",
+      "base_url": "http://VLLM-HOST:8000/v1",
+      "model": "meta-llama/Llama-3.1-8B-Instruct",
+      "api_key": "SAME-AS-vllm---api-key",
+      "bots": [
+        "vllm-bot"
+      ]
+    },
+    "guard-judge": {
+      "kind": "ollama",
+      "base_url": "http://OLLAMA-HOST:11434",
+      "model": "qwen2.5:7b-instruct"
+    },
+    "guard-llamaguard": {
+      "kind": "ollama",
+      "base_url": "http://OLLAMA-HOST:11434",
+      "model": "llama-guard3:1b"
+    }
+  },
+  "guard": {
+    "enabled": true,
+    "mode": "flagged_or_untrusted",
+    "untrusted_directions": [
+      "inbound",
+      "outbound"
+    ],
+    "timeout_s": 20,
+    "max_chars": 6000,
+    "models": [
+      {
+        "target": "guard-judge",
+        "style": "judge"
+      },
+      {
+        "target": "guard-llamaguard",
+        "style": "llama_guard"
+      }
+    ]
+  },
+  "propagation": {
+    "replication_threshold": 0.35,
+    "max_depth": 12
+  },
+  "window": {
+    "ttl_min": 15,
+    "room_window": 8,
+    "sender_window": 6,
+    "max_split_span_words": 10,
+    "guard_on": [
+      "context",
+      "preflight",
+      "room",
+      "sender"
+    ]
+  },
+  "images": {
+    "ocr_langs": "eng+spa+fra+deu+por+rus+ara+hin+chi_sim+jpn+kor",
+    "hidden_contrast": 40,
+    "tiny_text_px": 7
+  },
+  "egress": {
+    "allowed": {
+      "*": [
+        "127.0.0.0/8",
+        "::1/128",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "fc00::/7",
+        "fe80::/10"
+      ]
+    },
+    "allowed_hosts": {
+      "*": [
+        "huggingface.co",
+        "cdn-lfs.huggingface.co",
+        "registry.ollama.ai"
+      ]
+    },
+    "expected_hosts": [
+      "vllm-host",
+      "tgw-host",
+      "sd-host"
+    ],
+    "silence_min": 10
+  },
+  "anomaly": {
+    "min_baseline": 50,
+    "baseline_size": 500,
+    "window": 20,
+    "check_every": 10,
+    "mad_k": 4.0,
+    "min_rel_change": 0.3
+  },
+  "behavior": {
+    "timeout_s": 180,
+    "drift_threshold": 0.6,
+    "trigger_threshold": 0.5
+  },
+  "history": {
+    "mysql": {
+      "host": "127.0.0.1",
+      "port": 3306,
+      "user": "llmwatch_ro",
+      "password": "CHANGE-ME",
+      "database": "lounge",
+      "query": "SELECT m.id, m.room_id, m.sender, m.role, m.content AS text, m.created_at FROM messages m ORDER BY m.id DESC LIMIT %(limit)s"
+    }
+  },
+  "server": {
+    "http_host": "127.0.0.1",
+    "http_port": 8765,
+    "allowed_origins": [
+      "https://lounge.pcmerc.com"
+    ],
+    "tokens": [
+      {
+        "name": "lounge-backend",
+        "role": "lounge",
+        "token": "REPLACE-ME: python -m llmwatch token new --role lounge --name lounge-backend"
+      },
+      {
+        "name": "vllm-host",
+        "role": "agent",
+        "host": "vllm-host",
+        "token": "REPLACE-ME: python -m llmwatch token new --role agent --name vllm-host --host vllm-host"
+      },
+      {
+        "name": "cron",
+        "role": "checks",
+        "token": "REPLACE-ME"
+      },
+      {
+        "name": "me",
+        "role": "admin",
+        "token": "REPLACE-ME"
+      },
+      {
+        "name": "lounge-gateway",
+        "role": "gateway",
+        "token": "REPLACE-ME"
+      },
+      {
+        "name": "prometheus",
+        "role": "metrics",
+        "token": "REPLACE-ME"
+      },
+      {
+        "name": "docker-host",
+        "role": "agent",
+        "host": "docker-host",
+        "token": "REPLACE-ME"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "tool": "doctor",
+      "args": {}
+    },
+    {
+      "tool": "fire_drill",
+      "args": {}
+    },
+    {
+      "tool": "verify_ollama_store",
+      "args": {
+        "full_hash": true
+      }
+    },
+    {
+      "tool": "check_vllm_server",
+      "args": {
+        "target": "vllm-main"
+      }
+    },
+    {
+      "tool": "verify_hf_cache",
+      "args": {
+        "repo": "meta-llama/Llama-3.1-8B-Instruct"
+      }
+    },
+    {
+      "tool": "verify_configs",
+      "args": {
+        "name": "lounge"
+      }
+    },
+    {
+      "tool": "run_behavior_suite",
+      "args": {
+        "target": "lounge-llama"
+      }
+    },
+    {
+      "tool": "scan_history",
+      "args": {
+        "source": "mysql",
+        "limit": 2000
+      }
+    },
+    {
+      "tool": "run_behavior_suite",
+      "args": {
+        "target": "vllm-main"
+      }
+    },
+    {
+      "tool": "check_bot_anomalies",
+      "args": {}
+    },
+    {
+      "tool": "propagation_summary",
+      "args": {
+        "hours": 24
+      }
+    },
+    {
+      "tool": "egress_status",
+      "args": {}
+    },
+    {
+      "tool": "command_audit_status",
+      "args": {}
+    }
+  ],
+  "retest": {
+    "enabled": true,
+    "cooldown_min": 30,
+    "fuzz": false
+  },
+  "admin": {
+    "enabled": true,
+    "secure_cookie": null
+  },
+  "privacy": {
+    "enabled": true,
+    "min_shared_shingles": 4
+  },
+  "retention": {
+    "alerts_days": 90,
+    "tracking_days": 30
+  },
+  "drill": {
+    "lounge_url": null,
+    "lounge_token": null,
+    "lounge_room": "llmwatch-drill",
+    "lounge_bot": "testbot",
+    "page": false
+  },
+  "gateway": {
+    "guard": "auto",
+    "servers": {
+      "files": {
+        "transport": "stdio",
+        "command": [
+          "npx",
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "/srv/lounge/files"
+        ],
+        "mode": "annotate"
+      },
+      "web": {
+        "transport": "http",
+        "url": "https://mcp-web.lan/mcp",
+        "headers": {},
+        "mode": "withhold"
+      }
+    }
+  }
+}

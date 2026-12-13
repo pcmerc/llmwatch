@@ -1,0 +1,34 @@
+# /etc/systemd/system/llmwatch-egress-agent.service   (on each Linux model host)
+# Setup:
+#   sudo install -m 755 llmwatch_egress_agent.py /usr/local/bin/
+#   sudo install -d -m 700 /etc/llmwatch
+#   echo '<agent token from: python -m llmwatch token new --role agent --name HOST --host HOST>' | sudo tee /etc/llmwatch/agent.token
+#   sudo chmod 600 /etc/llmwatch/agent.token
+#   sudo systemctl enable --now llmwatch-egress-agent
+[Unit]
+Description=llmwatch egress agent (reports model-server outbound connections)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Needs to read other processes' /proc/<pid>/fd: CAP_SYS_PTRACE (read-only use) instead of full root powers.
+ExecStart=/usr/bin/python3 /usr/local/bin/llmwatch_egress_agent.py --url https://LLMWATCH-HOST/mcp --name %H --token-file ${CREDENTIALS_DIRECTORY}/agent.token
+Restart=always
+RestartSec=10
+DynamicUser=yes
+AmbientCapabilities=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+LoadCredential=agent.token:/etc/llmwatch/agent.token
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

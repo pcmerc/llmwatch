@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmwatch</title>
+<link rel="stylesheet" href="/admin/app.css">
+<script src="/admin/theme.js"></script>
+<link rel="icon" href="data:,">
+</head>
+<body data-page="app">
+<div class="shell">
+  <nav class="side">
+    <div class="brand"><span class="dot"></span>llmwatch</div>
+    <a href="#overview" data-view="overview">Overview</a>
+    <a href="#alerts" data-view="alerts">Alerts</a>
+    <a href="#propagation" data-view="propagation">Propagation</a>
+    <a href="#bots" data-view="bots">Bots</a>
+    <a href="#holds" data-view="holds">Held messages</a>
+    <a href="#retests" data-view="retests">Retests</a>
+    <a href="#egress" data-view="egress">Egress</a>
+    <a href="#rules" data-view="rules">Rules &amp; suppressions</a>
+    <a href="#integrity" data-view="integrity">Integrity</a>
+    <div class="side-foot">
+      <div class="theme-label" id="theme-label">Theme</div>
+    <div class="theme" role="radiogroup" aria-labelledby="theme-label">
+      <button type="button" role="radio" data-theme-choice="system">System</button>
+      <button type="button" role="radio" data-theme-choice="light">Light</button>
+      <button type="button" role="radio" data-theme-choice="dark">Dark</button>
+    </div>
+      <button id="digest" class="ghost">Send digest now</button>
+      <button id="logout" class="ghost">Sign out</button>
+    </div>
+  </nav>
+  <main class="content">
+    <header class="top"><h1 id="title">Overview</h1><span class="muted" id="updated"></span>
+      <button id="refresh" class="ghost small">Refresh</button></header>
+    <div id="toast" class="toast" hidden></div>
+    <section id="view" aria-live="polite"></section>
+  </main>
+</div>
+<script src="/admin/app.js"></script>
+</body>
+</html>

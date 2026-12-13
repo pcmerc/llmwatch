@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llmwatch · sign in</title>
+<link rel="stylesheet" href="/admin/app.css">
+<script src="/admin/theme.js"></script>
+<link rel="icon" href="data:,">
+</head>
+<body data-page="login">
+<main class="login">
+  <form method="post" action="/admin/login" class="card login-card" autocomplete="off">
+    <div class="brand"><span class="dot"></span>llmwatch</div>
+    <p class="muted">Admin console. Sign in with an admin-role token.</p>
+    <label for="token">Token</label>
+    <input id="token" name="token" type="password" required autofocus spellcheck="false">
+    <p class="error" id="failed" hidden>That token didn't work.</p>
+    <button type="submit" class="primary">Sign in</button>
+    <div class="theme-label" id="theme-label">Theme</div>
+    <div class="theme" role="radiogroup" aria-labelledby="theme-label">
+      <button type="button" role="radio" data-theme-choice="system">System</button>
+      <button type="button" role="radio" data-theme-choice="light">Light</button>
+      <button type="button" role="radio" data-theme-choice="dark">Dark</button>
+    </div>
+  </form>
+</main>
+<script src="/admin/app.js"></script>
+</body>
+</html>

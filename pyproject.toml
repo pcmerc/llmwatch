@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llmwatch"
+version = "1.2.1"
+description = "MCP server that detects hacked/compromised LLM deployments (log + alert only)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+mysql = ["pymysql>=1.1"]
+yaml = ["pyyaml>=6"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+llmwatch = "llmwatch.__main__:main"
+llmwatch-server = "llmwatch.server:main"
+
+[tool.setuptools]
+packages = ["llmwatch", "llmwatch.data", "llmwatch.admin_static"]
+
+[tool.setuptools.package-data]
+"llmwatch.data" = ["*.json", "*.jsonl"]
+"llmwatch.admin_static" = ["*.html", "*.css", "*.js"]

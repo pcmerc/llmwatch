@@ -1,0 +1,28 @@
+# /etc/systemd/system/llmwatch-docker-agent.service   (on the Lounge Code Docker host)
+# The Docker socket is root-equivalent; this agent only reads it.
+#   sudo install -m 755 llmwatch_docker_agent.py /usr/local/bin/
+#   echo '<token from: python -m llmwatch token new --role agent --name docker-host --host docker-host>' | sudo tee /etc/llmwatch/docker-agent.token
+#   sudo chmod 600 /etc/llmwatch/docker-agent.token && sudo systemctl enable --now llmwatch-docker-agent
+[Unit]
+Description=llmwatch Docker watcher (Lounge Code session containers)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/llmwatch_docker_agent.py --url https://LLMWATCH-HOST/mcp --name %H --token-file ${CREDENTIALS_DIRECTORY}/docker-agent.token
+LoadCredential=docker-agent.token:/etc/llmwatch/docker-agent.token
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+SupplementaryGroups=docker
+DynamicUser=yes
+
+[Install]
+WantedBy=multi-user.target

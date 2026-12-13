@@ -1,0 +1,87 @@
+/* Themes: System (default, follows the OS live), Light, Dark — set via <html data-theme>.
+   Text/background pairs are WCAG AA (>= 4.5:1); form-field outlines >= 3:1. tests/test_theme.py checks this. */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #14171c; --muted: #616a76; --line: #e3e6ea; --field-line: #878f99;
+  --accent: #2f5bd3; --on-accent: #ffffff;
+  --crit: #b3261e; --high: #c2410c; --med: #a16207; --low: #3f6212; --info: #475569; --ok: #15803d;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1114; --panel: #171a1f; --ink: #e7e9ec; --muted: #9aa3ae; --line: #2a2f36; --field-line: #646d79;
+  --accent: #7aa2ff; --on-accent: #0c1222;
+  --crit: #f2685f; --high: #f59e5b; --med: #e5c35a; --low: #a3d36b; --info: #9aa3ae; --ok: #4ade80;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1114; --panel: #171a1f; --ink: #e7e9ec; --muted: #9aa3ae; --line: #2a2f36; --field-line: #646d79;
+    --accent: #7aa2ff; --on-accent: #0c1222;
+    --crit: #f2685f; --high: #f59e5b; --med: #e5c35a; --low: #a3d36b; --info: #9aa3ae; --ok: #4ade80;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.muted { color: var(--muted); }
+.error { color: var(--crit); }
+button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; width: 100%; padding: 9px; }
+button.ghost { background: transparent; }
+button.small { padding: 3px 9px; font-size: 12px; }
+button.danger { color: var(--crit); }
+button:disabled { opacity: .5; cursor: default; }
+input, select { font: inherit; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.brand { font-weight: 650; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-card { width: min(380px, 100%); display: grid; gap: 10px; }
+.login-card label { font-weight: 600; font-size: 13px; }
+
+.shell { display: grid; grid-template-columns: 210px 1fr; min-height: 100vh; }
+.side { border-right: 1px solid var(--line); background: var(--panel); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; }
+.side .brand { padding: 0 8px 14px; }
+.side a { color: var(--ink); text-decoration: none; padding: 7px 10px; border-radius: 6px; }
+.side a:hover { background: var(--bg); }
+.side a.active { background: var(--bg); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.side-foot { margin-top: auto; display: grid; gap: 6px; }
+.content { padding: 22px 28px 60px; max-width: 1200px; width: 100%; }
+.top { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+.top h1 { font-size: 20px; margin: 0; }
+.top button { margin-left: auto; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-bottom: 16px; }
+.stat .n { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.stat.bad .n { color: var(--crit); }
+.stat.good .n { color: var(--ok); }
+h2 { font-size: 15px; margin: 18px 0 8px; }
+
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+tr:last-child td { border-bottom: 0; }
+td.mono, .mono { font-family: var(--mono); font-size: 12.5px; word-break: break-word; }
+td.ev { max-width: 460px; color: var(--muted); }
+.sev { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; }
+.sev.critical { color: var(--crit); } .sev.high { color: var(--high); } .sev.medium { color: var(--med); }
+.sev.low { color: var(--low); } .sev.info, .sev.none { color: var(--info); }
+.empty { padding: 26px; text-align: center; color: var(--muted); }
+.filters { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--ink); color: var(--panel); padding: 10px 14px; border-radius: 8px; }
+.link { color: var(--accent); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; }
+details summary { cursor: pointer; color: var(--muted); }
+@media (max-width: 760px) { .shell { grid-template-columns: 1fr; } .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } .side-foot { margin: 0; display: flex; } }
+.nowrap { white-space: nowrap; word-break: normal; }
+.fb { white-space: nowrap; }
+
+/* theme switch (segmented control) */
+.theme { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--field-line); border-radius: 7px; padding: 2px; gap: 2px; }
+.theme button { border: 0; background: transparent; color: var(--muted); padding: 4px 0; font-size: 12px; border-radius: 5px; }
+.theme button:hover { color: var(--ink); }
+.theme button[aria-checked="true"] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.theme-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin: 6px 2px 2px; }
+.login-card .theme { margin-top: 6px; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

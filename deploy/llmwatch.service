@@ -1,0 +1,47 @@
+# /etc/systemd/system/llmwatch.service
+# Setup:
+#   sudo useradd --system --home /var/lib/llmwatch --shell /usr/sbin/nologin llmwatch
+#   sudo install -d -o llmwatch -g llmwatch -m 700 /var/lib/llmwatch /etc/llmwatch
+#   sudo install -o root -g llmwatch -m 640 llmwatch.json /etc/llmwatch/llmwatch.json   # config: root-owned, group-readable
+#   sudo pip install /opt/llmwatch            # code root-owned: the service user can't modify it
+#   sudo -u llmwatch python3 -m llmwatch --config /etc/llmwatch/llmwatch.json self-accept
+#   sudo systemctl enable --now llmwatch
+[Unit]
+Description=llmwatch MCP server (LLM compromise detection)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=llmwatch
+Group=llmwatch
+Environment=LLMWATCH_CONFIG=/etc/llmwatch/llmwatch.json
+ExecStart=/usr/bin/python3 -m llmwatch serve --http
+Restart=always
+RestartSec=5
+
+# Hardening: llmwatch only needs to read models/configs (allowed_roots) and write its state dir.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/llmwatch
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
