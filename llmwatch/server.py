@@ -19,6 +19,8 @@ from .auth import ADMIN_LOCAL, Authenticator, Principal
 from .config import Config
 from .tools import LLMWatch
 
+MAX_BODY = 10 * 1024 * 1024       # /mcp and /gateway request bodies
+MAX_ADMIN_BODY = 64 * 1024         # /admin form and action bodies
 SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 INSTRUCTIONS = (
     "llmwatch detects compromised LLM deployments. Call scan_message on content before a model reads it "
@@ -28,14 +30,25 @@ INSTRUCTIONS = (
 )
 
 
+DEFAULT_MAX_BATCH = 100
+
+
 class MCPHandler:
     def __init__(self, app: LLMWatch):
         self.app = app
+        self.max_batch = int((app.cfg.get("server") or {}).get("max_batch") or DEFAULT_MAX_BATCH)
 
     def handle(self, msg, principal: Principal = ADMIN_LOCAL):
         """Return a response dict, a list (batch), or None for notifications."""
         if isinstance(msg, list):
-            res = [r for r in (self.handle(m, principal) for m in msg) if r is not None]
+            # JSON-RPC 2.0: an empty batch is invalid; batch members are never batches themselves.
+            if not msg:
+                return _err(None, -32600, "Invalid Request: empty batch")
+            if len(msg) > self.max_batch:
+                return _err(None, -32600, f"Invalid Request: batch larger than {self.max_batch}")
+            res = [_err(None, -32600, "Invalid Request") if isinstance(m, list) else self.handle(m, principal)
+                   for m in msg]
+            res = [r for r in res if r is not None]
             return res or None
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0":
             return _err(None, -32600, "Invalid Request")
@@ -106,7 +119,7 @@ def serve_stdio(handler: MCPHandler, principal: Principal = ADMIN_LOCAL):
             continue
         try:
             msg = json.loads(line)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             resp = _err(None, -32700, "Parse error")
         else:
             resp = handler.handle(msg, principal)
@@ -128,6 +141,8 @@ def make_http_server(handler: MCPHandler, cfg: Config) -> ThreadingHTTPServer:
     allowed_origins = set(scfg.get("allowed_origins") or [])
     from .admin import Admin
     admin = Admin(handler.app, auth)
+    for p in admin.problems:
+        print(f"[llmwatch] {p} (ignored)", file=sys.stderr)
     handler.app.auth = auth
 
     class H(BaseHTTPRequestHandler):
@@ -144,6 +159,23 @@ def make_http_server(handler: MCPHandler, cfg: Config) -> ThreadingHTTPServer:
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+
+        def _body(self, limit: int):
+            """Read the request body. Returns bytes, or None after sending 400/413."""
+            raw = (self.headers.get("Content-Length") or "").strip()
+            if not raw:
+                return b""
+            # ASCII digits only: rejects negatives (read-until-EOF), "+5", "1_0", and non-ASCII digits
+            if not (raw.isascii() and raw.isdigit()):
+                self.close_connection = True
+                self._send(400, {"error": "bad Content-Length"})
+                return None
+            n = int(raw)
+            if n > limit:
+                self.close_connection = True
+                self._send(413, {"error": "too large"})
+                return None
+            return self.rfile.read(n) if n else b""
 
         def _principal(self):
             p = auth.from_header(self.headers.get("Authorization"))
@@ -162,12 +194,12 @@ def make_http_server(handler: MCPHandler, cfg: Config) -> ThreadingHTTPServer:
             p = self._principal()
             if p is None or p.role not in ("gateway", "admin"):
                 return self._send(401, {"error": "unauthorized"})
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 10 * 1024 * 1024:
-                return self._send(413, {"error": "too large"})
+            body = self._body(MAX_BODY)
+            if body is None:
+                return
             from .gateway import proxy_http
             try:
-                code, hdrs, raw = proxy_http(handler.app, parts[1], method, self.rfile.read(n) if n else b"",
+                code, hdrs, raw = proxy_http(handler.app, parts[1], method, body,
                                              {k.lower(): v for k, v in self.headers.items()})
             except KeyError as e:
                 return self._send(404, {"error": str(e)})
@@ -185,10 +217,10 @@ def make_http_server(handler: MCPHandler, cfg: Config) -> ThreadingHTTPServer:
             if path.startswith("/gateway/"):
                 return self._gateway("POST")
             if path.startswith("/admin"):
-                n = int(self.headers.get("Content-Length") or 0)
-                if n > 64 * 1024:
-                    return self._send(413, {"error": "too large"})
-                return admin.post(self, path, self.rfile.read(n))
+                body = self._body(MAX_ADMIN_BODY)
+                if body is None:
+                    return
+                return admin.post(self, path, body)
             if path != "/mcp":
                 return self._send(404, {"error": "not found"})
             principal = self._principal()
@@ -196,12 +228,12 @@ def make_http_server(handler: MCPHandler, cfg: Config) -> ThreadingHTTPServer:
                 return self._send(401, {"error": "unauthorized"})
             if principal.role in ("metrics",):
                 return self._send(403, {"error": f"role {principal.role!r} cannot use /mcp"})
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 10 * 1024 * 1024:
-                return self._send(413, {"error": "too large"})
+            body = self._body(MAX_BODY)
+            if body is None:
+                return
             try:
-                msg = json.loads(self.rfile.read(n))
-            except json.JSONDecodeError:
+                msg = json.loads(body)
+            except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
                 return self._send(400, _err(None, -32700, "Parse error"))
             resp = handler.handle(msg, principal)
             if resp is None:

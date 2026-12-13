@@ -3,7 +3,10 @@
 Security:
   * login with an admin-role token -> random session cookie (HttpOnly,
     SameSite=Strict, Path=/admin, 8 h; Secure when behind HTTPS or admin.secure_cookie)
-  * failed logins rate-limited per client IP
+  * failed logins rate-limited per client IP. Behind a reverse proxy, list it in
+    server.trusted_proxies: only then is X-Forwarded-For used for the client IP
+    and X-Forwarded-Host for the same-origin check (otherwise every visitor
+    would share the proxy's IP and one attacker could lock everyone out)
   * every state-changing call needs the per-session CSRF token header and a
     same-origin Origin header
   * strict CSP (no inline script/style); the page renders everything with
@@ -14,6 +17,7 @@ Security:
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
 import secrets
 import threading
@@ -33,6 +37,16 @@ HEADERS = {
 }
 
 
+def parse_networks(entries) -> tuple[list, list[str]]:
+    nets, problems = [], []
+    for e in entries:
+        try:
+            nets.append(ipaddress.ip_network(str(e).strip(), strict=False))
+        except ValueError:
+            problems.append(f"server.trusted_proxies: {e!r} is not an IP address or CIDR")
+    return nets, problems
+
+
 class Admin:
     def __init__(self, app, auth):
         self.app = app
@@ -40,9 +54,40 @@ class Admin:
         a = app.cfg.get("admin") or {}
         self.enabled = a.get("enabled", True)
         self.secure_cookie = a.get("secure_cookie")
+        self.trusted_proxies, self.problems = parse_networks((app.cfg.get("server") or {}).get("trusted_proxies") or [])
         self.sessions: dict[str, dict] = {}
         self.fails: dict[str, list[float]] = {}
         self.lock = threading.Lock()
+
+    # -- client identity behind proxies ----------------------------------------------------
+    def _trusted(self, ip: str) -> bool:
+        try:
+            a = ipaddress.ip_address(ip.split("%", 1)[0])
+        except ValueError:
+            return False
+        if a.version == 6 and a.ipv4_mapped:
+            a = a.ipv4_mapped
+        return any(a in n for n in self.trusted_proxies)
+
+    def from_proxy(self, handler) -> bool:
+        return self._trusted(handler.client_address[0])
+
+    def client_ip(self, handler) -> str:
+        """The peer address, or — when the peer is a trusted proxy — the right-most
+        X-Forwarded-For entry that isn't itself a trusted proxy. Entries left of that
+        are client-supplied and ignored."""
+        peer = handler.client_address[0]
+        if not self._trusted(peer):
+            return peer
+        hops = [h.strip() for v in handler.headers.get_all("X-Forwarded-For") or [] for h in v.split(",")]
+        for h in reversed([h for h in hops if h]):
+            try:
+                ipaddress.ip_address(h.split("%", 1)[0])
+            except ValueError:
+                return peer      # malformed chain: don't guess
+            if not self._trusted(h):
+                return h
+        return peer
 
     # -- static ------------------------------------------------------------------------
     @staticmethod
@@ -70,7 +115,7 @@ class Admin:
             return len(recent) >= 5
 
     def login(self, handler, body: bytes):
-        ip = handler.client_address[0]
+        ip = self.client_ip(handler)
         if self._rate_limited(ip):
             return self._send(handler, 429, b"Too many attempts; wait 5 minutes.", "text/plain")
         tok = (parse_qs(body.decode("utf-8", "replace")).get("token") or [""])[0]
@@ -84,6 +129,7 @@ class Admin:
             now = time.time()
             self.sessions = {k: v for k, v in self.sessions.items() if v["exp"] > now}
             self.sessions[sid] = {"exp": now + SESSION_S, "csrf": csrf, "who": who.name}
+        # X-Forwarded-Proto is honored from anyone: a forged "https" can only add the Secure flag
         secure = self.secure_cookie if self.secure_cookie is not None else \
             handler.headers.get("X-Forwarded-Proto", "").lower() == "https"
         cookie = f"{COOKIE}={sid}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age={SESSION_S}" + ("; Secure" if secure else "")
@@ -98,7 +144,9 @@ class Admin:
 
     def _csrf_ok(self, handler, s) -> bool:
         origin = handler.headers.get("Origin")
-        host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host", "")
+        host = handler.headers.get("Host", "")
+        if self.from_proxy(handler):
+            host = (handler.headers.get("X-Forwarded-Host") or "").split(",")[0].strip() or host
         if origin and urlparse(origin).netloc != host:
             return False
         return hmac.compare_digest((handler.headers.get("X-LW-CSRF") or "").encode(), s["csrf"].encode())

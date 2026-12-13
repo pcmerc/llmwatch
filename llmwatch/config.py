@@ -158,6 +158,10 @@ DEFAULTS: dict[str, Any] = {
         "tokens": [],                # [{"name","role","token" (plain or "sha256:<hex>"),"host"?}]
         "stdio_role": "admin",       # role for the local stdio transport
         "allowed_origins": [],
+        # Reverse proxies (IPs/CIDRs) whose X-Forwarded-For / X-Forwarded-Host are believed.
+        # Needed for per-client login rate limiting behind a proxy. Empty = trust no forwarded headers.
+        "trusted_proxies": [],
+        "max_batch": 100,            # most messages in one JSON-RPC batch
     },
 }
 
