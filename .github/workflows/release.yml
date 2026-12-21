@@ -7,8 +7,11 @@
 #     images for linux/amd64 and linux/arm64, with SBOM and signed provenance.
 #   A tag with a pre-release suffix (v1.3.0-rc1) publishes a pre-release and moves no X.Y / latest tags.
 #
-#   Run it by hand (Actions > release > Run workflow) for a dry run: everything is built and tested,
-#   nothing is published.
+#   Tags are normally created by tag-release.yml when a version bump lands on main; it then starts
+#   this workflow on the new tag (a workflow-created tag can't trigger "push: tags" by itself).
+#
+#   Run it by hand (Actions > release > Run workflow) on a branch for a dry run: everything is built
+#   and tested, nothing is published. A run on a v* tag publishes, whatever started it.
 #
 # Security: every action is pinned to a full commit SHA, every Python package to a hash, the base
 # image to a digest. Jobs get only the permissions they need; nothing runs on pull_request_target.
@@ -28,7 +31,7 @@ concurrency:
 
 env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   dist:
@@ -182,7 +185,7 @@ jobs:
 
   release:
     name: GitHub Release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [dist, image]
     runs-on: ubuntu-latest
     environment: release

@@ -1,0 +1,103 @@
+# Automatic release tagging.
+#
+# When a push to main changes the version (pyproject.toml and llmwatch/__init__.py must agree), this
+# creates the annotated tag vX.Y.Z on that commit and starts release.yml on it. Nothing happens if
+# the tag already exists, so re-runs and unrelated pushes are harmless, and an existing tag is never
+# moved (the "Release tags" ruleset forbids that anyway).
+#
+# A tag created with the workflow's own token doesn't fire "push: tags" workflows, so the release
+# is started explicitly with a workflow_dispatch on the tag; GitHub allows that one.
+#
+# Guards: the version must be plain SemVer (X.Y.Z or X.Y.Z-pre), both files must match, and it must
+# be newer than every existing release tag, so a revert or typo can't tag an old version.
+
+name: tag-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - llmwatch/__init__.py
+      - .github/workflows/tag-release.yml
+
+permissions: {}
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag the new version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create the tag
+      actions: write         # start release.yml on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0     # all tags, to compare versions
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Decide
+        id: decide
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re, subprocess, sys, tomllib
+
+          SEMVER = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?")   # used with fullmatch only
+
+          def key(v):
+              m = SEMVER.fullmatch(v)
+              # a pre-release sorts before its final release: 1.4.0-rc1 < 1.4.0
+              return (int(m[1]), int(m[2]), int(m[3]), m[4] is None, m[4] or "")
+
+          def fail(msg):
+              print(f"::error::{msg}", file=sys.stderr)
+              sys.exit(1)
+
+          py = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          init = re.search(r'^__version__ = "([^"]+)"', open("llmwatch/__init__.py").read(), re.M)
+          init = init[1] if init else None
+          if py != init:
+              fail(f"pyproject.toml says {py!r} but llmwatch/__init__.py says {init!r}")
+          if not SEMVER.fullmatch(py):
+              fail(f"version {py!r} is not X.Y.Z or X.Y.Z-prerelease")
+          tag = f"v{py}"
+
+          tags = subprocess.run(["git", "tag", "-l", "v*"], capture_output=True, text=True, check=True).stdout.split()
+          existing = [t[1:] for t in tags if SEMVER.fullmatch(t[1:])]
+          if py in existing:
+              print(f"{tag} already exists; nothing to do", file=sys.stderr)
+              print("create=false")
+              sys.exit(0)
+          newest = max(existing, key=key, default=None)
+          if newest and key(py) <= key(newest):
+              fail(f"{tag} is not newer than the latest release tag v{newest}")
+          print(f"new version {tag} (latest was {newest and 'v' + newest})", file=sys.stderr)
+          print("create=true")
+          print(f"tag={tag}")
+          print(f"version={py}")
+          PY
+      - name: Create tag and start the release
+        if: steps.decide.outputs.create == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          VERSION: ${{ steps.decide.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          obj=$(gh api "repos/$REPO/git/tags" -f tag="$TAG" -f message="llmwatch $VERSION" \
+                -f object="$SHA" -f type=commit --jq .sha)
+          gh api "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$obj" > /dev/null
+          echo "Created $TAG at $SHA"
+          if ! gh api -X POST "repos/$REPO/actions/workflows/release.yml/dispatches" -f ref="$TAG"; then
+            echo "::error::$TAG was created but the release didn't start. Start it from Actions > release > Run workflow, choosing the $TAG tag."
+            exit 1
+          fi
+          echo "Started release.yml on $TAG" >> "$GITHUB_STEP_SUMMARY"
