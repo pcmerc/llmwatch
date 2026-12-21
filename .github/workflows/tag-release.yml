@@ -2,8 +2,9 @@
 #
 # When a push to main changes the version (pyproject.toml and llmwatch/__init__.py must agree), this
 # creates the annotated tag vX.Y.Z on that commit and starts release.yml on it. Nothing happens if
-# the tag already exists, so re-runs and unrelated pushes are harmless, and an existing tag is never
-# moved (the "Release tags" ruleset forbids that anyway).
+# the tag already exists on code with that version, so re-runs and hand-pushed tags are harmless. If
+# the tag exists on code with a different version (tagged too early), it fails: that release can't
+# happen, and an existing tag is never moved (the "Release tags" ruleset forbids that anyway).
 #
 # A tag created with the workflow's own token doesn't fire "push: tags" workflows, so the release
 # is started explicitly with a workflow_dispatch on the tag; GitHub allows that one.
@@ -71,7 +72,17 @@ jobs:
           tags = subprocess.run(["git", "tag", "-l", "v*"], capture_output=True, text=True, check=True).stdout.split()
           existing = [t[1:] for t in tags if SEMVER.fullmatch(t[1:])]
           if py in existing:
-              print(f"{tag} already exists; nothing to do", file=sys.stderr)
+              # Already tagged. Fine if that tag carries this version (pushed by hand, or a re-run);
+              # if it was put on code with another version, its release failed and can't be redone.
+              def at(path):
+                  return subprocess.run(["git", "show", f"{tag}^{{commit}}:{path}"],
+                                        capture_output=True, text=True).stdout
+              tagged = re.search(r'^version = "([^"]+)"', at("pyproject.toml"), re.M)
+              tagged = tagged[1] if tagged else None
+              if tagged != py:
+                  fail(f"{tag} already exists but points at code whose version is {tagged!r}, so it can't "
+                       f"be released and the tag can't be moved. Bump to the next version instead.")
+              print(f"{tag} already exists on code with version {py}; nothing to do", file=sys.stderr)
               print("create=false")
               sys.exit(0)
           newest = max(existing, key=key, default=None)

@@ -336,7 +336,7 @@ Scrape `GET /metrics` with a `metrics`-role token (`authorization: credentials` 
 
 ## Releases
 
-**To release, merge a version bump into `main`.** Change the version in both `pyproject.toml` and `llmwatch/__init__.py`. When that lands on `main`, `.github/workflows/tag-release.yml` creates the tag `vX.Y.Z` on that commit and starts the release. It does nothing if the tag already exists, and fails if the two files disagree, the version isn't `X.Y.Z` or `X.Y.Z-pre`, or it isn't newer than every existing release tag. Existing tags are never moved. There's no need to push release tags by hand any more.
+**To release, merge a version bump into `main`.** Change the version in both `pyproject.toml` and `llmwatch/__init__.py`. When that lands on `main`, `.github/workflows/tag-release.yml` creates the tag `vX.Y.Z` on that commit and starts the release. It does nothing if the tag already exists, and fails if the two files disagree, the version isn't `X.Y.Z` or `X.Y.Z-pre`, or it isn't newer than every existing release tag. Existing tags are never moved. There's no need to push release tags by hand any more. If a tag is pushed before its version bump is on `main`, that version can't be released: the tagger fails and says so, and the fix is to bump to the next version.
 
 The release itself (`.github/workflows/release.yml`):
 1. Builds the wheel and sdist.
