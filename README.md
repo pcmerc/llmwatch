@@ -336,13 +336,15 @@ Scrape `GET /metrics` with a `metrics`-role token (`authorization: credentials` 
 
 ## Releases
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`. The tag must match the version in `pyproject.toml` and `llmwatch/__init__.py`. The workflow:
+**To release, merge a version bump into `main`.** Change the version in both `pyproject.toml` and `llmwatch/__init__.py`. When that lands on `main`, `.github/workflows/tag-release.yml` creates the tag `vX.Y.Z` on that commit and starts the release. It does nothing if the tag already exists, and fails if the two files disagree, the version isn't `X.Y.Z` or `X.Y.Z-pre`, or it isn't newer than every existing release tag. Existing tags are never moved. There's no need to push release tags by hand any more.
+
+The release itself (`.github/workflows/release.yml`):
 1. Builds the wheel and sdist.
 2. Runs the tests on Linux, Windows and macOS with Python 3.10 and 3.13, then installs the built wheel on each and runs it.
 3. Builds the slim and full images, smoke-tests them with `scripts/docker-smoke-test.sh`, then pushes them to ghcr.io for amd64 and arm64, with an SBOM and signed provenance.
 4. Creates a GitHub Release with the wheel, the sdist, `SHA256SUMS` and provenance attestations.
 
-A tag with a suffix such as `v1.3.0-rc1` becomes a pre-release and doesn't move `latest`. **Run workflow** on the Actions tab does a dry run: everything is built and tested, and nothing is published.
+A version with a suffix such as `1.3.0-rc1` becomes a pre-release and doesn't move `latest`. **Run workflow** on the Actions tab with a branch selected does a dry run: everything is built and tested, and nothing is published. With a `v*` tag selected it publishes that release, which is also how to restart one whose automatic start failed.
 
 **Verifying a download:**
 ```bash
